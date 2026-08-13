@@ -28,7 +28,7 @@ jobs:
       AUTO_CREATE_TABLES: "false"
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: {python-version: "3.11", cache: pip}
       - run: python -m pip install --require-hashes -r requirements-dev.lock
       - run: alembic upgrade head
@@ -57,7 +57,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: {python-version: "3.11", cache: pip}
       - run: python -m pip install --require-hashes -r requirements-dev.lock
       - run: cp .env.example .env
