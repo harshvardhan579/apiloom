@@ -11,6 +11,15 @@ venv/
 *.egg-info/
 build/
 dist/
+frontend/node_modules/
+frontend/.next/
+frontend/AGENTS.md
+frontend/CLAUDE.md
+*.tsbuildinfo
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+frontend/playwright/.cache/
 
 # Test, type-checker, and lint caches
 .pytest_cache/
@@ -30,3 +39,7 @@ apiloom.db
 .DS_Store
 .idea/
 .vscode/
+
+# Local PostgreSQL backups
+*.dump
+*.backup

@@ -1,0 +1,17 @@
+name: Bug report
+description: Report a reproducible APILoom problem (never include secrets).
+body:
+  - type: markdown
+    attributes: {value: "Do not paste API keys, tokens, request credentials, or private URLs."}
+  - type: textarea
+    id: behavior
+    attributes: {label: Observed behavior}
+    validations: {required: true}
+  - type: textarea
+    id: reproduce
+    attributes: {label: Safe reproduction steps}
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes: {label: APILoom version}
+    validations: {required: true}

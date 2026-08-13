@@ -18,38 +18,27 @@ from app.core.config import Settings  # noqa: E402
 from app.main import create_app  # noqa: E402
 
 
-PROMPT = "Create a user on Mock API step 1, then fetch that user's profile in step 2"
-
-
-class DemoStructuredModel:
-    """Deterministic structured model used only by this offline verification script."""
-
-    def with_structured_output(self, schema, **kwargs):
-        self.schema = schema
-        return self
-
-    async def ainvoke(self, messages):
-        return self.schema.model_validate(
-            {
-                "steps": [
-                    {
-                        "step_order": 1,
-                        "description": "Create a user on Mock API",
-                        "method": "POST",
-                        "url": "https://mock.api/users",
-                        "headers": {"Content-Type": "application/json"},
-                        "payload": {"name": "Ada Lovelace"},
-                    },
-                    {
-                        "step_order": 2,
-                        "description": "Fetch the newly created user's profile",
-                        "method": "GET",
-                        "url": "https://mock.api/users/{{step_1.output.user_id}}",
-                        "depends_on": [1],
-                    },
-                ]
-            }
-        )
+PLAN = {
+    "inputs": [],
+    "steps": [
+        {
+            "step_order": 1,
+            "description": "Create a user with an idempotency key",
+            "method": "POST",
+            "url": "https://mock.api/users",
+            "headers": {"Idempotency-Key": "offline-demo-operation"},
+            "payload": {"name": "Ada Lovelace"},
+            "allow_mutation_retry": True,
+        },
+        {
+            "step_order": 2,
+            "description": "Fetch the newly created user's profile",
+            "method": "GET",
+            "url": "https://mock.api/users/{{step_1.output.user_id}}",
+            "depends_on": [1],
+        },
+    ],
+}
 
 
 async def run_demo() -> None:
@@ -58,6 +47,7 @@ async def run_demo() -> None:
         settings = Settings(
             environment="demo",
             database_url=f"sqlite+aiosqlite:///{db_path}",
+            auto_create_tables=True,
             max_retry_attempts=3,
             retry_min_wait_seconds=0.01,
             retry_max_wait_seconds=0.02,
@@ -65,7 +55,6 @@ async def run_demo() -> None:
         external_client = httpx.AsyncClient(timeout=2)
         app = create_app(
             settings,
-            planner_model=DemoStructuredModel(),
             http_client=external_client,
         )
 
@@ -86,9 +75,29 @@ async def run_demo() -> None:
             async with LifespanManager(app):
                 async with httpx.AsyncClient(
                     transport=httpx.ASGITransport(app=app),
-                    base_url="http://apiloom.local",
+                    base_url="http://test",
                 ) as api:
-                    response = await api.post("/api/v1/workflows", json={"prompt": PROMPT})
+                    saved = await api.post(
+                        "/api/v1/runbooks",
+                        json={
+                            "name": "Offline resilience demo",
+                            "description": "No network or OpenAI access",
+                            "source_prompt": "Deterministic local verification",
+                            "plan": PLAN,
+                        },
+                    )
+                    saved.raise_for_status()
+                    runbook_id = saved.json()["id"]
+                    preview = await api.post(
+                        f"/api/v1/runbooks/{runbook_id}/preview",
+                        json={"inputs": {}},
+                    )
+                    preview.raise_for_status()
+                    assert preview.json()["steps"][0]["retry_policy"]["allow_mutation_retry"]
+                    response = await api.post(
+                        f"/api/v1/runbooks/{runbook_id}/execute",
+                        json={"inputs": {}, "preview_token": preview.json()["preview_token"]},
+                    )
                     response.raise_for_status()
                     workflow_id = response.json()["id"]
                     print(f"Started workflow {workflow_id}")
@@ -117,7 +126,7 @@ async def run_demo() -> None:
             assert workflow["steps"][1]["url"].endswith("/usr_123")
             assert workflow["steps"][1]["output_data"]["active"] is True
             assert any(entry["level"] == "WARN" and "retry" in entry["message"] for entry in logs)
-            print("\nPASS: variable interpolation, retry recovery, persistence, and audit logging verified.")
+            print("\nPASS: exact preview binding, idempotency-protected retry, interpolation, persistence, and audit logging verified.")
 
 
 if __name__ == "__main__":
